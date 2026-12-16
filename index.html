@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Fight against the ugliness</title>
+<style>
+:root{--bg:#fff;--ink:#111;--red:#e30613;color-scheme:light}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#111;--ink:#fff;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#111;--ink:#fff;color-scheme:dark}
+html,body{margin:0;height:100%;background:var(--bg);overflow:hidden}
+canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+(function(){
+var cv=document.getElementById('c'),ctx=cv.getContext('2d');
+var FONT='"Helvetica Neue",Helvetica,Arial,"Liberation Sans",sans-serif';
+var LINES=['THE LIFE OF A','DESIGNER IS A','LIFE OF FIGHT.','FIGHT AGAINST','THE UGLINESS.'];
+var W,H,dpr,P=[],fs=10,ptr={x:-999,y:-999,on:false},waves=[],lastInput=0,t0=performance.now();
+function css(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim()}
+function hex(c){c=c.replace('#','');if(c.length==3)c=c.split('').map(function(x){return x+x}).join('');return[parseInt(c.substr(0,2),16),parseInt(c.substr(2,2),16),parseInt(c.substr(4,2),16)]}
+function R(a,b){return a+Math.random()*(b-a)}
+function build(){
+  dpr=Math.min(window.devicePixelRatio||1,2);W=innerWidth;H=innerHeight;
+  cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);
+  var m=Math.min(W,H)*0.07;
+  fs=Math.min((W-2*m)/(13*0.66),(H-2*m)/(LINES.length*0.98));
+  ctx.font='700 '+fs+'px '+FONT;
+  var lh=fs*0.92,top=(H-lh*LINES.length)/2+fs*0.80,old=P;P=[];
+  LINES.forEach(function(L,li){
+    var x=m;
+    for(var i=0;i<L.length;i++){
+      var ch=L[i],w=ctx.measureText(ch).width*0.96;
+      if(ch!==' '){
+        var ug=li===4;
+        P.push({ch:ch,tx:x,ty:top+li*lh,cx:R(0,W),cy:R(0,H),cr:R(-1.6,1.6),cs:R(.35,2.4),cx2:R(.5,2),cy2:R(.4,2.6),
+          seed:R(0,100),e:0,ug:ug,fight:li===2&&i>=8||li===3&&i<5,
+          cf:['Georgia','Courier New','Impact','Times New Roman','Comic Sans MS','Arial Black'][Math.floor(Math.random()*6)],
+          cw:Math.random()<.5?'400':'700'});
+      }
+      x+=w;
+    }
+  });
+}
+function nearest(x,y){return 0}
+function input(x,y){ptr.x=x;ptr.y=y;lastInput=performance.now();}
+cv.addEventListener('pointermove',function(e){ptr.on=true;input(e.clientX,e.clientY)});
+cv.addEventListener('pointerdown',function(e){ptr.on=true;input(e.clientX,e.clientY);waves.push({x:e.clientX,y:e.clientY,r:0})});
+cv.addEventListener('pointerleave',function(){ptr.on=false;ptr.x=ptr.y=-999});
+addEventListener('resize',build);
+var ink,red;
+function frame(now){
+  var t=(now-t0)/1000,dt=0.016;
+  ink=hex(css('--ink'));red=hex(css('--red'));
+  var px=ptr.x,py=ptr.y,rad=fs*1.1;
+  // idle: a ghost cursor fights on its own so the piece plays unattended
+  if(now-lastInput>3500){
+    var ph=(t*0.13)%1,li=Math.floor(ph*LINES.length),f=(ph*LINES.length)%1;
+    px=W*0.07+f*(W*0.86);py=H/2+(li-2)*fs*0.92-fs*0.3;rad=fs*1.3;
+  }
+  // click waves
+  for(var i=waves.length-1;i>=0;i--){waves[i].r+=Math.max(W,H)*0.02;if(waves[i].r>Math.max(W,H))waves.splice(i,1)}
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle=getComputedStyle(document.documentElement).getPropertyValue('--bg');
+  ctx.textBaseline='alphabetic';
+  var order=0;
+  for(var k=0;k<P.length;k++){
+    var p=P[k],cx=p.tx+fs*.3,cy=p.ty-fs*.3;
+    var d=Math.hypot(cx-px,cy-py);
+    if(d<rad*1.8)p.e+=(1-d/(rad*1.8))*(p.ug?0.06:0.14);
+    for(var w=0;w<waves.length;w++){if(Math.abs(Math.hypot(cx-waves[w].x,cy-waves[w].y)-waves[w].r)<fs*0.7)p.e=1}
+    // the ugliness creeps back; the last line resists hardest
+    p.e-=(p.ug?0.0035:0.0016)+(p.fight?-0.0005:0);
+    p.e=Math.max(0,Math.min(1,p.e));
+    order+=p.e;
+    var e=p.e*p.e*(3-2*p.e),c=1-e;
+    var nx=Math.sin(t*1.3+p.seed)*fs*0.35*c,ny=Math.cos(t*1.1+p.seed*1.7)*fs*0.35*c;
+    var x=p.tx+(p.cx-p.tx)*c+nx,y=p.ty+(p.cy-p.ty)*c+ny;
+    var rot=p.cr*c+Math.sin(t*.8+p.seed)*.25*c;
+    var s=1+(p.cs-1)*c,sx=1+(p.cx2-1)*c,sy=1+(p.cy2-1)*c;
+    var col='rgb('+Math.round(ink[0]*e+red[0]*c)+','+Math.round(ink[1]*e+red[1]*c)+','+Math.round(ink[2]*e+red[2]*c)+')';
+    ctx.save();ctx.translate(x,y);ctx.rotate(rot);ctx.scale(s*sx,s*sy);
+    ctx.font=(e>0.6?'700':p.cw)+' '+fs+'px '+(e>0.6?FONT:'"'+p.cf+'",'+FONT);
+    ctx.fillStyle=col;ctx.fillText(p.ch,0,0);ctx.restore();
+  }
+  requestAnimationFrame(frame);
+}
+build();requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
